@@ -234,7 +234,7 @@
       <p class="sub">Enter a Bitcoin or TRON address to get its 20-byte hex id (hash160 / account id).</p>
       <label for="addr">Address</label>
       <input type="text" id="addr" placeholder="e.g. 1A1zP1eP5Q... or bc1q... or T..." autocomplete="off" spellcheck="false">
-      <p class="hint">Supports Bitcoin, Litecoin (L/M), Dogecoin (D), Dash (X), TRON (T), and Bech32. Only 20-byte payloads are supported.</p>
+      <p class="hint">Supports Bitcoin, Litecoin (L/M), Dogecoin (D), Dash (X), Zcash (t1/t3), TRON (T), and Bech32. Only 20-byte payloads are supported.</p>
       <button type="button" id="btnAddr">Get hash160</button>
       <div id="outHash"></div>
     </div>
@@ -322,6 +322,14 @@
         out.set(data);
         out.set(h2.subarray(0, 4), data.length);
         return base58Encode(out);
+      }
+
+      // Multi-byte version prefix (e.g. Zcash transparent addresses use 2 version bytes)
+      async function base58CheckEncodePrefix(prefixBytes, payload) {
+        const data = new Uint8Array(prefixBytes.length + payload.length);
+        data.set(prefixBytes, 0);
+        data.set(payload, prefixBytes.length);
+        return await base58CheckEncodeBytes(data);
       }
 
       async function base58CheckEncodeBytes(data) {
@@ -462,7 +470,17 @@
         }
         const decoded = await base58CheckDecode(addr);
         if (!decoded) return { error: 'Invalid Base58Check address.' };
-        if (decoded.length !== 21) return { error: 'Address must decode to 21 bytes (version + 20-byte body).' };
+        // Zcash transparent: 2 version bytes + 20-byte hash (22 bytes total)
+        if (decoded.length === 22) {
+          const v0 = decoded[0], v1 = decoded[1];
+          const body = decoded.subarray(2);
+          // Mainnet t1 (P2PKH 0x1CB8), t3 (P2SH 0x1CBD); testnet tm (0x1D25), t2 (0x1CBA)
+          if ((v0 === 0x1c && (v1 === 0xb8 || v1 === 0xbd || v1 === 0xba)) || (v0 === 0x1d && v1 === 0x25)) {
+            return { hash160: bytesToHex(body), tron: false, coin: 'zcash' };
+          }
+          return { error: 'Unknown 2-byte address version.' };
+        }
+        if (decoded.length !== 21) return { error: 'Address must decode to 21 bytes (version + 20-byte body) or 22 bytes (Zcash).' };
         const version = decoded[0];
         const body = decoded.subarray(1);
         if (body.length !== 20) return { error: 'Invalid address length.' };
@@ -515,6 +533,9 @@
         // Dash (mainnet)
         const dashP2pkh = await base58CheckEncode(0x4c, h);
         const dashP2sh = await base58CheckEncode(0x10, h);
+        // Zcash transparent (mainnet): t1 P2PKH 0x1CB8, t3 P2SH 0x1CBD
+        const zcashP2pkh = await base58CheckEncodePrefix(new Uint8Array([0x1c, 0xb8]), h);
+        const zcashP2sh = await base58CheckEncodePrefix(new Uint8Array([0x1c, 0xbd]), h);
         // TRON (mainnet)
         const tronAddr = await tronAddressFrom20Bytes(h);
 
@@ -540,6 +561,10 @@
           dash: {
             p2pkh: dashP2pkh,
             p2sh: dashP2sh
+          },
+          zcash: {
+            p2pkh: zcashP2pkh,
+            p2sh: zcashP2sh
           },
           tron: { address: tronAddr }
         };
@@ -628,12 +653,14 @@
       var LTC_EXPLORER_BASE = 'https://getblock.net/ltc/address/';
       var DOGE_EXPLORER_BASE = 'https://getblock.net/doge/address/';
       var DASH_EXPLORER_BASE = 'https://blockchair.com/dash/address/';
+      var ZCASH_EXPLORER_BASE = 'https://blockchair.com/zcash/address/';
       function copyBtn(text) { return '<button type="button" class="btn-copy" data-copy="' + escapeHtml(text) + '" title="Copy">Copy</button>'; }
       function addrLink(addr) { return '<a href="' + EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
       function tronAddrLink(addr) { return '<a href="' + TRONSCAN_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
       function ltcAddrLink(addr) { return '<a href="' + LTC_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
       function dogeAddrLink(addr) { return '<a href="' + DOGE_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
       function dashAddrLink(addr) { return '<a href="' + DASH_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
+      function zcashAddrLink(addr) { return '<a href="' + ZCASH_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
 
       var COLLAPSED_STORAGE_KEY = 'btc-tools-collapsed-coins';
       function loadCollapsedCoins() {
@@ -683,6 +710,12 @@
           html += coinSection('dash', 'Dash',
             '<div class="row"><span class="tag mainnet">P2PKH</span><span class="addr">' + dashAddrLink(result.dash.p2pkh) + '</span>' + copyBtn(result.dash.p2pkh) + '</div>' +
             '<div class="row"><span class="tag mainnet">P2SH</span><span class="addr">' + dashAddrLink(result.dash.p2sh) + '</span>' + copyBtn(result.dash.p2sh) + '</div>',
+            collapsedState);
+        }
+        if (result.zcash) {
+          html += coinSection('zcash', 'Zcash',
+            '<div class="row"><span class="tag mainnet">t1</span><span class="addr">' + zcashAddrLink(result.zcash.p2pkh) + '</span>' + copyBtn(result.zcash.p2pkh) + '</div>' +
+            '<div class="row"><span class="tag mainnet">t3</span><span class="addr">' + zcashAddrLink(result.zcash.p2sh) + '</span>' + copyBtn(result.zcash.p2sh) + '</div>',
             collapsedState);
         }
         if (result.tron && result.tron.address) {
@@ -753,6 +786,9 @@
         } else if (coin === 'dash') {
           base = DASH_EXPLORER_BASE;
           label = 'Address on Blockchair (Dash)';
+        } else if (coin === 'zcash') {
+          base = ZCASH_EXPLORER_BASE;
+          label = 'Address on Blockchair (Zcash)';
         }
         outHash.innerHTML = '<div class="section"><h2>Hash160</h2><div class="hash160-wrap"><div class="hash160-out">' + escapeHtml(result.hash160) + '</div>' + copyBtn(result.hash160) + '</div>' +
           (addr ? '<p class="hint" style="margin-top:0.75rem">' + label + ': <a href="' + base + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer" style="color:var(--green)">' + escapeHtml(addr) + '</a> ' + copyBtn(addr) + '</p>' : '') + '</div>';
