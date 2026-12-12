@@ -21,15 +21,16 @@ A web tool for converting between Bitcoin formats (hash160, addresses, private/p
 - **Dogecoin** (mainnet): P2PKH `0x1e` (`D...`), P2SH `0x16` — [GetBlock](https://getblock.net/doge/address/).
 - **Dash** (mainnet): P2PKH `0x4c` (`X...`), P2SH `0x10` — [Blockchair](https://blockchair.com/dash/address/).
 - **Zcash** transparent (mainnet): P2PKH `0x1CB8` (`t1...`), P2SH `0x1CBD` (`t3...`) — [Blockchair](https://blockchair.com/zcash/address/).
+- **XRP** classic: account ID = same 20 bytes, Base58Check version `0x00` remapped to Ripple alphabet (`r...`) — [XRPscan](https://xrpscan.com/account/).
 - **TRON** (TRX): same 20 bytes prefixed with `0x41`, Base58Check — [Tronscan](https://tronscan.org/#/address/).
 
-**Output:** Bitcoin (mainnet + testnet), Litecoin, Dogecoin, Dash, Zcash, and TRON addresses, all with explorer links and Copy buttons.
+**Output:** Bitcoin (mainnet + testnet), Litecoin, Dogecoin, Dash, Zcash, XRP, and TRON addresses, all with explorer links and Copy buttons.
 
 ---
 
 ### 2. Address → Hash160
 
-**Input:** A single address (Bitcoin, Litecoin, Dogecoin, Dash, Zcash, TRON, or Bech32).
+**Input:** A single address (Bitcoin, Litecoin, Dogecoin, Dash, Zcash, XRP, TRON, or Bech32).
 
 **What it does:**
 - **Bech32** (`bc1q...`, `tb1q...`): Decode Bech32 → HRP + witness version + data; verify checksum (polymod). Only witness version 0 and 20-byte program (P2WPKH) are supported. Hash160 = those 20 bytes.
@@ -39,6 +40,7 @@ A web tool for converting between Bitcoin formats (hash160, addresses, private/p
   - Dogecoin: `0x1e`, `0x16`, `0x71`
   - Dash: `0x4c`, `0x10`, `0x8c`, `0x13`
   - Zcash transparent: 2-byte prefixes `0x1CB8` (`t1`), `0x1CBD` (`t3`), testnet `0x1D25` / `0x1CBA`
+  - XRP classic (`r...`): Ripple Base58 alphabet → remap to Bitcoin Base58 → version `0x00` + 20-byte account ID
   - TRON: `0x41`
 
 **Output:** One 20-byte hex string with Copy button and a chain-specific explorer link.
@@ -103,6 +105,7 @@ All computation runs locally in the browser; keys and addresses are never sent a
 - Litecoin / Dogecoin: GetBlock (`https://getblock.net/ltc/address/{address}`, `https://getblock.net/doge/address/{address}`)
 - Dash: Blockchair `https://blockchair.com/dash/address/{address}`
 - Zcash: Blockchair `https://blockchair.com/zcash/address/{address}`
+- XRP: XRPscan `https://xrpscan.com/account/{address}`
 
 ---
 

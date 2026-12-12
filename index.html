@@ -234,7 +234,7 @@
       <p class="sub">Enter a Bitcoin or TRON address to get its 20-byte hex id (hash160 / account id).</p>
       <label for="addr">Address</label>
       <input type="text" id="addr" placeholder="e.g. 1A1zP1eP5Q... or bc1q... or T..." autocomplete="off" spellcheck="false">
-      <p class="hint">Supports Bitcoin, Litecoin (L/M), Dogecoin (D), Dash (X), Zcash (t1/t3), TRON (T), and Bech32. Only 20-byte payloads are supported.</p>
+      <p class="hint">Supports Bitcoin, Litecoin (L/M), Dogecoin (D), Dash (X), Zcash (t1/t3), XRP (r...), TRON (T), and Bech32. Only 20-byte payloads are supported.</p>
       <button type="button" id="btnAddr">Get hash160</button>
       <div id="outHash"></div>
     </div>
@@ -258,6 +258,8 @@
   <script>
     (function () {
       const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+      // Ripple/XRP Base58 alphabet (same indices as Bitcoin Base58, different glyphs)
+      const XRP_ALPHABET = 'rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz';
 
       function hexToBytes(hex) {
         const s = hex.replace(/\s/g, '').toLowerCase();
@@ -456,9 +458,47 @@
         return await base58CheckEncodeBytes(tron);
       }
 
+      function btcBase58ToXrp(btcAddr) {
+        let out = '';
+        for (let i = 0; i < btcAddr.length; i++) {
+          const idx = ALPHABET.indexOf(btcAddr[i]);
+          if (idx < 0) return null;
+          out += XRP_ALPHABET[idx];
+        }
+        return out;
+      }
+
+      function xrpBase58ToBtc(xrpAddr) {
+        let out = '';
+        for (let i = 0; i < xrpAddr.length; i++) {
+          const idx = XRP_ALPHABET.indexOf(xrpAddr[i]);
+          if (idx < 0) return null;
+          out += ALPHABET[idx];
+        }
+        return out;
+      }
+
+      async function xrpAddressFrom20Bytes(addr20) {
+        // XRP classic address = Base58Check(0x00 || accountId) remapped to Ripple alphabet
+        const btcStyle = await base58CheckEncode(0x00, addr20);
+        return btcBase58ToXrp(btcStyle);
+      }
+
       async function addressToHash160(addrStr) {
         const addr = addrStr.trim();
         if (!addr) return { error: 'Enter an address.' };
+        // XRP classic addresses start with 'r' and use Ripple Base58 alphabet
+        if (addr.startsWith('r') && !addr.startsWith('bc1') && XRP_ALPHABET.indexOf(addr[0]) >= 0) {
+          // Heuristic: if it looks like Ripple alphabet (no '1' or 'l' etc. from BTC-only chars)
+          // Prefer XRP decode when address starts with 'r' and contains Ripple-only chars or decodes via XRP alphabet
+          const asBtc = xrpBase58ToBtc(addr);
+          if (asBtc) {
+            const decodedXrp = await base58CheckDecode(asBtc);
+            if (decodedXrp && decodedXrp.length === 21 && decodedXrp[0] === 0x00) {
+              return { hash160: bytesToHex(decodedXrp.subarray(1)), tron: false, coin: 'xrp' };
+            }
+          }
+        }
         if (addr.toLowerCase().startsWith('bc1') || addr.toLowerCase().startsWith('tb1')) {
           const dec = bech32Decode(addr);
           if (!dec) return { error: 'Invalid Bech32 address.' };
@@ -536,6 +576,8 @@
         // Zcash transparent (mainnet): t1 P2PKH 0x1CB8, t3 P2SH 0x1CBD
         const zcashP2pkh = await base58CheckEncodePrefix(new Uint8Array([0x1c, 0xb8]), h);
         const zcashP2sh = await base58CheckEncodePrefix(new Uint8Array([0x1c, 0xbd]), h);
+        // XRP classic (account ID = hash160, version 0x00, Ripple Base58)
+        const xrpAddr = await xrpAddressFrom20Bytes(h);
         // TRON (mainnet)
         const tronAddr = await tronAddressFrom20Bytes(h);
 
@@ -566,6 +608,7 @@
             p2pkh: zcashP2pkh,
             p2sh: zcashP2sh
           },
+          xrp: { address: xrpAddr },
           tron: { address: tronAddr }
         };
       }
@@ -654,6 +697,7 @@
       var DOGE_EXPLORER_BASE = 'https://getblock.net/doge/address/';
       var DASH_EXPLORER_BASE = 'https://blockchair.com/dash/address/';
       var ZCASH_EXPLORER_BASE = 'https://blockchair.com/zcash/address/';
+      var XRP_EXPLORER_BASE = 'https://xrpscan.com/account/';
       function copyBtn(text) { return '<button type="button" class="btn-copy" data-copy="' + escapeHtml(text) + '" title="Copy">Copy</button>'; }
       function addrLink(addr) { return '<a href="' + EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
       function tronAddrLink(addr) { return '<a href="' + TRONSCAN_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
@@ -661,6 +705,7 @@
       function dogeAddrLink(addr) { return '<a href="' + DOGE_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
       function dashAddrLink(addr) { return '<a href="' + DASH_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
       function zcashAddrLink(addr) { return '<a href="' + ZCASH_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
+      function xrpAddrLink(addr) { return '<a href="' + XRP_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
 
       var COLLAPSED_STORAGE_KEY = 'btc-tools-collapsed-coins';
       function loadCollapsedCoins() {
@@ -716,6 +761,11 @@
           html += coinSection('zcash', 'Zcash',
             '<div class="row"><span class="tag mainnet">t1</span><span class="addr">' + zcashAddrLink(result.zcash.p2pkh) + '</span>' + copyBtn(result.zcash.p2pkh) + '</div>' +
             '<div class="row"><span class="tag mainnet">t3</span><span class="addr">' + zcashAddrLink(result.zcash.p2sh) + '</span>' + copyBtn(result.zcash.p2sh) + '</div>',
+            collapsedState);
+        }
+        if (result.xrp && result.xrp.address) {
+          html += coinSection('xrp', 'XRP',
+            '<div class="row"><span class="tag mainnet">r...</span><span class="addr">' + xrpAddrLink(result.xrp.address) + '</span>' + copyBtn(result.xrp.address) + '</div>',
             collapsedState);
         }
         if (result.tron && result.tron.address) {
@@ -789,6 +839,9 @@
         } else if (coin === 'zcash') {
           base = ZCASH_EXPLORER_BASE;
           label = 'Address on Blockchair (Zcash)';
+        } else if (coin === 'xrp') {
+          base = XRP_EXPLORER_BASE;
+          label = 'Address on XRPscan';
         }
         outHash.innerHTML = '<div class="section"><h2>Hash160</h2><div class="hash160-wrap"><div class="hash160-out">' + escapeHtml(result.hash160) + '</div>' + copyBtn(result.hash160) + '</div>' +
           (addr ? '<p class="hint" style="margin-top:0.75rem">' + label + ': <a href="' + base + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer" style="color:var(--green)">' + escapeHtml(addr) + '</a> ' + copyBtn(addr) + '</p>' : '') + '</div>';
