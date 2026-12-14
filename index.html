@@ -239,7 +239,7 @@
       <div id="outHash"></div>
     </div>
     <div id="panel-privkey" class="panel">
-      <p class="sub">Enter a private key (hex or WIF) to derive the Bitcoin address. Uses compressed public key.</p>
+      <p class="sub">Enter a private key (hex or WIF) to derive Bitcoin-family, XRP, Ethereum, and TRON addresses.</p>
       <label for="privkey">Private key (hex or WIF)</label>
       <input type="text" id="privkey" placeholder="64 hex chars or WIF (e.g. 5Hpx... or L...)" autocomplete="off" spellcheck="false">
       <p class="hint">Hex: 64 characters 0-9, a-f. WIF: Base58Check (starts with 5, L, K for mainnet or 9, c for testnet).</p>
@@ -435,13 +435,30 @@
         return s;
       }
 
-      async function tronAddressFromUncompressedPub(pubUncompressed) {
+      async function keccakAddr20FromUncompressedPub(pubUncompressed) {
         if (!pubUncompressed || pubUncompressed.length !== 65 || pubUncompressed[0] !== 0x04) {
-          throw new Error('TRON: uncompressed public key (65 bytes, prefix 04) required');
+          throw new Error('Uncompressed public key (65 bytes, prefix 04) required');
         }
         const { keccak_256 } = await import('https://esm.sh/@noble/hashes@1.3.1/sha3');
         const h = keccak_256(pubUncompressed.subarray(1));
-        const addr20 = h.subarray(h.length - 20);
+        return h.subarray(h.length - 20);
+      }
+
+      async function ethAddressFromUncompressedPub(pubUncompressed) {
+        const addr20 = await keccakAddr20FromUncompressedPub(pubUncompressed);
+        const addr = bytesToHex(addr20);
+        // EIP-55 checksum
+        const { keccak_256 } = await import('https://esm.sh/@noble/hashes@1.3.1/sha3');
+        const hash = bytesToHex(keccak_256(new TextEncoder().encode(addr)));
+        let out = '0x';
+        for (let i = 0; i < 40; i++) {
+          out += parseInt(hash[i], 16) >= 8 ? addr[i].toUpperCase() : addr[i];
+        }
+        return out;
+      }
+
+      async function tronAddressFromUncompressedPub(pubUncompressed) {
+        const addr20 = await keccakAddr20FromUncompressedPub(pubUncompressed);
         const tron = new Uint8Array(21);
         tron[0] = 0x41;
         tron.set(addr20, 1);
@@ -641,6 +658,7 @@
         const btc = await hash160ToAddresses(hash160Hex);
         if (btc.error) return btc;
         const pubUncompressed = getPublicKey(priv, false);
+        btc.eth = { address: await ethAddressFromUncompressedPub(pubUncompressed) };
         btc.tron = { address: await tronAddressFromUncompressedPub(pubUncompressed) };
         return btc;
       }
@@ -664,6 +682,7 @@
           pubUncompressed = Point.fromHex(pub).toRawBytes(false);
         }
         if (pubUncompressed.length !== 65 || pubUncompressed[0] !== 0x04) return { error: 'Invalid uncompressed public key.' };
+        btc.eth = { address: await ethAddressFromUncompressedPub(pubUncompressed) };
         btc.tron = { address: await tronAddressFromUncompressedPub(pubUncompressed) };
         return btc;
       }
@@ -698,6 +717,7 @@
       var DASH_EXPLORER_BASE = 'https://blockchair.com/dash/address/';
       var ZCASH_EXPLORER_BASE = 'https://blockchair.com/zcash/address/';
       var XRP_EXPLORER_BASE = 'https://xrpscan.com/account/';
+      var ETH_EXPLORER_BASE = 'https://etherscan.io/address/';
       function copyBtn(text) { return '<button type="button" class="btn-copy" data-copy="' + escapeHtml(text) + '" title="Copy">Copy</button>'; }
       function addrLink(addr) { return '<a href="' + EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
       function tronAddrLink(addr) { return '<a href="' + TRONSCAN_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
@@ -706,6 +726,7 @@
       function dashAddrLink(addr) { return '<a href="' + DASH_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
       function zcashAddrLink(addr) { return '<a href="' + ZCASH_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
       function xrpAddrLink(addr) { return '<a href="' + XRP_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
+      function ethAddrLink(addr) { return '<a href="' + ETH_EXPLORER_BASE + escapeHtml(addr) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(addr) + '</a>'; }
 
       var COLLAPSED_STORAGE_KEY = 'btc-tools-collapsed-coins';
       function loadCollapsedCoins() {
@@ -766,6 +787,11 @@
         if (result.xrp && result.xrp.address) {
           html += coinSection('xrp', 'XRP',
             '<div class="row"><span class="tag mainnet">r...</span><span class="addr">' + xrpAddrLink(result.xrp.address) + '</span>' + copyBtn(result.xrp.address) + '</div>',
+            collapsedState);
+        }
+        if (result.eth && result.eth.address) {
+          html += coinSection('eth', 'Ethereum',
+            '<div class="row"><span class="tag mainnet">0x</span><span class="addr">' + ethAddrLink(result.eth.address) + '</span>' + copyBtn(result.eth.address) + '</div>',
             collapsedState);
         }
         if (result.tron && result.tron.address) {

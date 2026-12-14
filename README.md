@@ -57,10 +57,11 @@ A web tool for converting between Bitcoin formats (hash160, addresses, private/p
 1. Parse: from hex → 32 bytes; from WIF → Base58Check decode, check version (0x80 mainnet / 0xef testnet), take 32-byte key from payload. The WIF compression flag is respected (uncompressed WIF derives an uncompressed Bitcoin pubkey).
 2. Public key (Bitcoin): compressed or uncompressed on secp256k1 via [@noble/secp256k1](https://github.com/paulmillr/noble-secp256k1).
 3. Hash160: `RIPEMD160(SHA256(public_key))` — SHA-256 via `crypto.subtle`, RIPEMD160 via [@noble/hashes](https://github.com/paulmillr/noble-hashes).
-4. Same as tab “Hash160 → Addresses”: all six addresses (Mainnet/Testnet × P2PKH, P2SH, Bech32) with links and Copy.
-5. TRON address: from the **uncompressed** public key using `keccak256(x||y)` (64-byte body, without the `04` prefix), take the last 20 bytes, prefix with `0x41`, then Base58Check-encode. Output is linked to Tronscan.
+4. Same as tab “Hash160 → Addresses”: Bitcoin-family / LTC / DOGE / DASH / Zcash / XRP addresses with links and Copy.
+5. **Ethereum** address: from the **uncompressed** public key, `keccak256(x||y)` (without `04`), last 20 bytes as `0x…` with EIP-55 checksum — [Etherscan](https://etherscan.io/address/).
+6. **TRON** address: same 20 bytes as ETH, prefixed with `0x41`, Base58Check — [Tronscan](https://tronscan.org/#/address/).
 
-**Output:** Same Bitcoin address blocks as in section 1, plus a **TRON** section (TRX address) with Tronscan link and Copy.
+**Output:** Same multi-coin address blocks as in section 1, plus **Ethereum** and **TRON** sections (from the public key).
 
 ---
 
@@ -74,9 +75,9 @@ A web tool for converting between Bitcoin formats (hash160, addresses, private/p
 1. Validate length and prefix (02/03/04).
 2. Hash160: `RIPEMD160(SHA256(public_key))` — same libraries (RIPEMD160 from @noble/hashes, SHA-256 from `crypto.subtle`).
 3. Same as section 1: generate six addresses (Mainnet/Testnet × P2PKH, P2SH, Bech32).
-4. TRON address: ensure an uncompressed public key (decompress if needed), then derive TRX address as described above and link to Tronscan.
+4. **Ethereum** and **TRON**: ensure an uncompressed public key (decompress if needed), then derive ETH (`0x…`, EIP-55) and TRX as described above.
 
-**Output:** Same Bitcoin address blocks with explorer links and Copy buttons, plus a **TRON** section (TRX address) with Tronscan link and Copy.
+**Output:** Same multi-coin address blocks with explorer links and Copy buttons, plus **Ethereum** and **TRON** sections.
 
 ---
 
@@ -106,6 +107,7 @@ All computation runs locally in the browser; keys and addresses are never sent a
 - Dash: Blockchair `https://blockchair.com/dash/address/{address}`
 - Zcash: Blockchair `https://blockchair.com/zcash/address/{address}`
 - XRP: XRPscan `https://xrpscan.com/account/{address}`
+- Ethereum: Etherscan `https://etherscan.io/address/{address}`
 
 ---
 
